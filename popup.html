@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON 智能对比工具</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <!-- ====== Header ====== -->
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">{⧩}</span>
+        <h1>JSON 对比工具</h1>
+        <span class="version">v2.0</span>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-icon" id="swapBtn" title="交换左右 (Ctrl+Shift+E)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 16l-4-4 4-4"/><path d="M17 8l4 4-4 4"/><path d="M3 12h18"/></svg>
+        </button>
+        <button class="btn btn-icon" id="clearBtn" title="清空所有">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+        </button>
+        <button class="btn btn-icon" id="settingsBtn" title="设置">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ====== Settings Panel ====== -->
+    <div class="settings-panel" id="settingsPanel" hidden>
+      <div class="settings-group">
+        <h4>对比选项</h4>
+        <label class="checkbox-label">
+          <input type="checkbox" id="ignoreWhitespace" checked>
+          <span>对比时忽略空格</span>
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="showUnchanged">
+          <span>在结果中显示未变更项</span>
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="autoCollapse" checked>
+          <span>自动折叠无变化的大对象</span>
+        </label>
+      </div>
+      <div class="settings-group">
+        <h4>显示模式</h4>
+        <div class="view-mode-selector">
+          <button class="btn btn-sm view-mode-btn active" data-mode="tree">🌲 树形</button>
+          <button class="btn btn-sm view-mode-btn" data-mode="side">📑 并排</button>
+          <button class="btn btn-sm view-mode-btn" data-mode="unified">📋 统一</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== Editor Area ====== -->
+    <div class="editor-area">
+      <div class="panel left-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-label">左侧 (基准)</span>
+            <span class="badge" id="leftBadge">等待输入</span>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-xs" id="formatLeftBtn" title="格式化 (Ctrl+Shift+F)">格式化</button>
+            <button class="btn btn-xs" id="pasteLeftBtn" title="粘贴">📋 粘贴</button>
+          </div>
+        </div>
+        <textarea id="leftInput" class="json-input" spellcheck="false" placeholder='粘贴 JSON...&#10;{"name": "Alice", "age": 30}'></textarea>
+        <div class="panel-footer">
+          <span class="file-info" id="leftInfo">行: 0 | 字符: 0</span>
+        </div>
+      </div>
+
+      <div class="panel right-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="panel-label">右侧 (新版本)</span>
+            <span class="badge" id="rightBadge">等待输入</span>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-xs" id="formatRightBtn" title="格式化">格式化</button>
+            <button class="btn btn-xs" id="pasteRightBtn" title="粘贴">📋 粘贴</button>
+          </div>
+        </div>
+        <textarea id="rightInput" class="json-input" spellcheck="false" placeholder='粘贴 JSON...&#10;{"name": "Alice", "age": 31}'></textarea>
+        <div class="panel-footer">
+          <span class="file-info" id="rightInfo">行: 0 | 字符: 0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== Action Bar ====== -->
+    <div class="action-bar">
+      <button class="btn btn-primary" id="diffBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        开始对比
+      </button>
+      <div class="action-hint">或按 <kbd>Ctrl</kbd>+<kbd>Enter</kbd></div>
+      <div class="action-spacer"></div>
+      <button class="btn btn-secondary" id="exportBtn" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+        导出报告
+      </button>
+      <button class="btn btn-secondary" id="copyAllBtn" disabled title="复制差异到剪贴板">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        复制
+      </button>
+    </div>
+
+    <!-- ====== Result Area ====== -->
+    <div class="result-area" id="resultArea">
+      <div class="result-header">
+        <div class="result-title-row">
+          <h3 class="result-title">对比结果</h3>
+          <div class="result-stats" id="resultStats">
+            <span class="stat added">+0</span>
+            <span class="stat removed">−0</span>
+            <span class="stat changed">~0</span>
+            <span class="stat unchanged">=0</span>
+          </div>
+        </div>
+        <div class="result-toolbar">
+          <button class="btn btn-xs btn-ghost" id="collapseAllBtn" disabled title="全部折叠">折叠</button>
+          <button class="btn btn-xs btn-ghost" id="expandAllBtn" disabled title="全部展开">展开</button>
+        </div>
+      </div>
+      <div class="result-content" id="resultContent">
+        <div class="empty-state">
+          <div class="empty-icon">⧩</div>
+          <p class="empty-title">JSON 差异对比工具</p>
+          <p class="empty-sub">在左右两侧输入 JSON，点击「开始对比」或按 <kbd>Ctrl</kbd>+<kbd>Enter</kbd></p>
+          <div class="empty-features">
+            <span>✨ LCS 智能数组对比</span>
+            <span>🌲 树形折叠视图</span>
+            <span>📑 并排对比模式</span>
+            <span>🎯 字符串级差异高亮</span>
+          </div>
+        </div>
+      </div>
+      <div class="result-footer" hidden id="resultFooter">
+        <div class="result-path" id="resultPath">📎 点击差异项可复制路径</div>
+        <div class="result-timing" id="resultTiming"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="diff.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
