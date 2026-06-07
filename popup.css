@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-theme="dark"] {
   --bg-app: #0d1117;
   --bg-surface: #161b22;
   --bg-raised: #1c2333;
@@ -19,6 +20,35 @@
   --yellow-bg: rgba(210, 153, 34, 0.12);
   --gray: #484f58;
   --gray-bg: rgba(72, 79, 88, 0.12);
+  --font-mono: 'JetBrains Mono', 'Consolas', 'SF Mono', 'Fira Code', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-xs: 3px;
+}
+
+/* ===== Light Theme ===== */
+[data-theme="light"] {
+  --bg-app: #f6f8fa;
+  --bg-surface: #ffffff;
+  --bg-raised: #f0f2f5;
+  --bg-hover: #e8eaed;
+  --bg-active: #d0d7de;
+  --border: #d0d7de;
+  --border-focus: #0969da;
+  --text: #1f2328;
+  --text-muted: #656d76;
+  --text-dim: #8c959f;
+  --accent: #0969da;
+  --accent-hover: #0550ae;
+  --green: #1a7f37;
+  --green-bg: rgba(26, 127, 55, 0.10);
+  --red: #cf222e;
+  --red-bg: rgba(207, 34, 46, 0.10);
+  --yellow: #9a6700;
+  --yellow-bg: rgba(154, 103, 0, 0.10);
+  --gray: #afb8c1;
+  --gray-bg: rgba(175, 184, 193, 0.12);
   --font-mono: 'JetBrains Mono', 'Consolas', 'SF Mono', 'Fira Code', monospace;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
   --radius: 8px;
@@ -239,7 +269,7 @@ kbd {
   tab-size: 2;
 }
 .json-input::placeholder { color: var(--text-dim); }
-.json-input:focus { background: #0a0e14; }
+.json-input:focus { background: var(--bg-app); }
 
 .panel-footer {
   display: flex;
@@ -528,3 +558,27 @@ kbd {
 .diff-boolean { color: #ff7b72; }
 .diff-null { color: #d2a8ff; }
 .diff-punctuation { color: var(--text-dim); }
+
+/* Light theme syntax highlighting */
+[data-theme="light"] .diff-string { color: #0550ae; }
+[data-theme="light"] .diff-number { color: #116329; }
+[data-theme="light"] .diff-boolean { color: #cf222e; }
+[data-theme="light"] .diff-null { color: #8250df; }
+[data-theme="light"] .diff-punctuation { color: var(--text-dim); }
+
+[data-theme="light"] .spinner { border-color: rgba(0,0,0,0.2); border-top-color: #666; }
+[data-theme="light"] .btn-primary .spinner { border-color: rgba(255,255,255,0.2); border-top-color: #fff; }
+
+/* ===== Theme Toggle ===== */
+.theme-selector {
+  display: flex;
+  gap: 4px;
+}
+.theme-btn {
+  font-size: 12px;
+}
+.theme-btn.active {
+  background: var(--accent);
+  color: #000;
+  border-color: var(--accent);
+}

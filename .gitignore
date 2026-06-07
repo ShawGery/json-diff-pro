@@ -1,19 +1,83 @@
-# IDE
+# ============================
+# Node.js / JavaScript
+# ============================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+.pnpm-store/
+
+# ============================
+# IDE / Editor
+# ============================
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
+*.sublime-project
+*.sublime-workspace
+.vs/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
 
+# ============================
 # OS
+# ============================
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
 Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
 
-# Python
+# ============================
+# Build / Output
+# ============================
+dist/
+build/
+out/
+*.zip
+*.tar.gz
+*.tgz
+tmp/
+temp/
+
+# ============================
+# Environment / Config
+# ============================
+.env
+.env.local
+.env.*.local
+*.pem
+
+# ============================
+# Logs / Crash Reports
+# ============================
+*.log
+crash-*.json
+
+# ============================
+# Python (if any tooling)
+# ============================
 __pycache__/
 *.pyc
 *.pyo
-.env
+*.pyw
+.python-version
+venv/
+.venv/
 
-# Temp
-*.zip
-tmp/
+# ============================
+# Misc
+# ============================
+*.bak
+*.orig
+.DS_Store

@@ -35,7 +35,16 @@ const autoCollapse = $('autoCollapse');
 // ===== State =====
 let diffTree = null;
 let viewMode = 'tree'; // tree | side | unified
+let theme = 'dark';    // dark | light
 let settings = {};
+
+// ===== Theme =====
+function applyTheme(themeName) {
+  document.documentElement.setAttribute('data-theme', themeName);
+  document.querySelectorAll('.theme-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.themeValue === themeName);
+  });
+}
 
 // ===== Init: Load settings =====
 (async function loadSettings() {
@@ -45,13 +54,16 @@ let settings = {};
         ignoreWhitespace: true,
         showUnchanged: false,
         autoCollapse: true,
-        viewMode: 'tree'
+        viewMode: 'tree',
+        theme: 'dark'
       });
       settings = result;
       ignoreWhitespace.checked = result.ignoreWhitespace;
       showUnchanged.checked = result.showUnchanged;
       autoCollapse.checked = result.autoCollapse;
       viewMode = result.viewMode;
+      theme = result.theme;
+      applyTheme(theme);
       document.querySelectorAll('.view-mode-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.mode === viewMode);
       });
@@ -64,6 +76,7 @@ function saveSettings() {
   settings.showUnchanged = showUnchanged.checked;
   settings.autoCollapse = autoCollapse.checked;
   settings.viewMode = viewMode;
+  settings.theme = theme;
   if (typeof chrome !== 'undefined' && chrome.storage) {
     chrome.storage.sync.set(settings).catch(() => {});
   }
@@ -157,6 +170,15 @@ document.querySelectorAll('.view-mode-btn').forEach(btn => {
     viewMode = btn.dataset.mode;
     saveSettings();
     if (diffTree) renderResult(diffTree);
+  });
+});
+
+// ===== Theme toggle =====
+document.querySelectorAll('.theme-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    theme = btn.dataset.themeValue;
+    applyTheme(theme);
+    saveSettings();
   });
 });
 
@@ -475,31 +497,472 @@ function resetResult() {
   resultFooter.hidden = true;
 }
 
-// ===== Export =====
+// ===== Export HTML Report =====
 exportBtn.addEventListener('click', () => {
   if (!diffTree) return;
   const stats = countChanges(diffTree);
-  const flat = flattenDiff(diffTree).filter(d => d.type !== 'unchanged');
+  const html = generateHtmlReport(diffTree, stats, leftInput.value, rightInput.value);
+  const filename = `json-diff-report-${formatTimestamp()}.html`;
+  downloadText(html, filename);
+  showToast('HTML 报告已导出', 'success');
+});
 
-  let text = '=== JSON Diff Report ===\n';
-  text += `Generated: ${new Date().toLocaleString()}\n\n`;
-  text += `Summary:\n`;
-  text += `  + Added: ${stats.added}\n`;
-  text += `  − Removed: ${stats.removed}\n`;
-  text += `  ~ Changed: ${stats.changed}\n\n`;
-  text += `=== Details ===\n\n`;
+function formatTimestamp() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
 
-  for (const d of flat) {
-    switch (d.type) {
-      case 'added': text += `[+] ${d.path}: ${d.newValue}\n`; break;
-      case 'removed': text += `[-] ${d.path}: ${d.oldValue}\n`; break;
-      case 'changed': text += `[~] ${d.path}: ${d.oldValue} → ${d.newValue}\n`; break;
-    }
+function generateHtmlReport(tree, stats, leftRaw, rightRaw) {
+  const now = new Date().toLocaleString();
+  const hasDiffs = stats.added + stats.removed + stats.changed > 0;
+
+  // Truncate raw inputs for summary display
+  const leftSummary = leftRaw.length > 800 ? leftRaw.substring(0, 800) + '\n\n/* ... 已截断，完整内容共 ' + leftRaw.length + ' 字符 ... */' : leftRaw;
+  const rightSummary = rightRaw.length > 800 ? rightRaw.substring(0, 800) + '\n\n/* ... 已截断，完整内容共 ' + rightRaw.length + ' 字符 ... */' : rightRaw;
+
+  const treeHtml = renderReportTree(tree, false, 0);
+  const reportFilename = 'json-diff-report.html';
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Diff 对比报告</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --raised: #1c2333;
+    --hover: #21262d;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --text-dim: #6e7681;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --green-bg: rgba(63,185,80,0.12);
+    --red: #f85149;
+    --red-bg: rgba(248,81,73,0.12);
+    --yellow: #d29922;
+    --yellow-bg: rgba(210,153,34,0.12);
+    --gray-bg: rgba(72,79,88,0.12);
+    --font-mono: 'JetBrains Mono','Consolas','SF Mono','Fira Code',monospace;
+    --font-sans: -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen,Ubuntu,sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 0;
+  }
+  .container { max-width: 1100px; margin: 0 auto; padding: 24px 20px; }
+
+  /* ===== Header ===== */
+  .report-header {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+  }
+  .report-header h1 {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .report-header .logo-icon {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    color: var(--accent);
+  }
+  .report-meta {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 6px;
+  }
+  .report-meta span { margin-right: 16px; }
+
+  /* ===== Stats ===== */
+  .stats-bar {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .stat-pill {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 12px;
+    border-radius: 12px;
+  }
+  .stat-pill.added { color: var(--green); background: var(--green-bg); }
+  .stat-pill.removed { color: var(--red); background: var(--red-bg); }
+  .stat-pill.changed { color: var(--yellow); background: var(--yellow-bg); }
+  .stat-pill.unchanged { color: var(--text-dim); background: var(--gray-bg); }
+  .stat-pill.total { color: var(--accent); background: rgba(88,166,255,0.1); }
+
+  /* ===== Section ===== */
+  .section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--raised);
+    border-bottom: 1px solid var(--border);
+    cursor: default;
+  }
+  .section-title .badge {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 1px 7px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    background: var(--gray-bg);
+  }
+  .section-body {
+    padding: 12px 16px;
   }
 
-  downloadText(text, `json-diff-${Date.now()}.txt`);
-  showToast('报告已导出', 'success');
-});
+  /* ===== Input Summary ===== */
+  .input-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+  }
+  .input-pane {
+    background: var(--bg);
+    padding: 12px;
+  }
+  .input-pane h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  .input-pane pre {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 200px;
+    overflow: auto;
+  }
+
+  /* ===== Diff Tree ===== */
+  .diff-tree {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    user-select: text;
+  }
+  .diff-tree details {
+    margin-left: 0;
+  }
+  .diff-tree details details {
+    margin-left: 4px;
+  }
+  .diff-tree summary {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    user-select: none;
+    padding: 2px 4px;
+    border-radius: 3px;
+    list-style: none;
+    min-height: 26px;
+  }
+  .diff-tree summary::-webkit-details-marker { display: none; }
+  .diff-tree summary:hover { background: var(--hover); }
+  .diff-tree details[open] > summary .toggle-icon { transform: rotate(90deg); }
+
+  .diff-tree .gutter {
+    display: inline-block;
+    width: 22px;
+    flex-shrink: 0;
+    text-align: center;
+    font-weight: 700;
+    font-size: 11px;
+  }
+  .diff-tree .key {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .diff-tree .key::after { content: ':'; color: var(--text-dim); margin-right: 2px; }
+  .diff-tree .value {
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .diff-tree .toggle-icon {
+    display: inline-block;
+    width: 16px;
+    flex-shrink: 0;
+    color: var(--text-dim);
+    font-size: 10px;
+    text-align: center;
+  }
+  .diff-tree .leaf-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 4px 2px 20px;
+    border-radius: 3px;
+    min-height: 26px;
+  }
+  .diff-tree .leaf-row:hover { background: var(--hover); }
+
+  /* Type colors */
+  .row-added, .summary-added, .leaf-added { background: var(--green-bg); }
+  .row-removed, .summary-removed, .leaf-removed { background: var(--red-bg); }
+  .row-changed, .summary-changed, .leaf-changed { background: var(--yellow-bg); }
+  .row-modified { background: rgba(88,166,255,0.06); }
+
+  .gutter.added { color: var(--green); }
+  .gutter.removed { color: var(--red); }
+  .gutter.changed { color: var(--yellow); }
+
+  .val-added { color: var(--green); }
+  .val-removed { color: var(--red); text-decoration: line-through; }
+  .val-changed-old { color: var(--red); text-decoration: line-through; }
+  .val-changed-new { color: var(--green); }
+  .val-unchanged { color: var(--text-muted); }
+
+  /* Word diff */
+  .word-same { color: inherit; }
+  .word-removed { background: rgba(248,81,73,0.35); color: var(--red); text-decoration: line-through; border-radius: 2px; padding: 0 1px; }
+  .word-added { background: rgba(63,185,80,0.35); color: var(--green); border-radius: 2px; padding: 0 1px; }
+
+  /* Syntax highlight */
+  .s-string { color: #a5d6ff; }
+  .s-number { color: #79c0ff; }
+  .s-boolean { color: #ffa657; }
+  .s-null { color: #ff7b72; }
+  .s-punct { color: var(--text-dim); }
+
+  /* Type badge */
+  .type-badge {
+    font-size: 9px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--hover);
+    color: var(--text-dim);
+    margin-left: 6px;
+    white-space: nowrap;
+  }
+
+  /* Arrow */
+  .arrow { color: var(--text-dim); margin: 0 4px; }
+
+  /* Empty state */
+  .empty-diff {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-dim);
+  }
+  .empty-diff .icon { font-size: 40px; opacity: 0.3; }
+  .empty-diff p { margin-top: 8px; font-size: 14px; }
+
+  @media print {
+    body { background: #fff; color: #000; }
+    .report-header, .section { border-color: #ccc; }
+    .diff-tree summary:hover { background: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ===== Header ===== -->
+  <div class="report-header">
+    <h1><span class="logo-icon">{⧩}</span> JSON Diff 对比报告</h1>
+    <div class="report-meta">
+      <span>📅 ${escapeHtml(now)}</span>
+      <span>📄 ${escapeHtml(reportFilename)}</span>
+    </div>
+    <div class="stats-bar">
+      <span class="stat-pill added">+${stats.added} 新增</span>
+      <span class="stat-pill removed">−${stats.removed} 删除</span>
+      <span class="stat-pill changed">~${stats.changed} 修改</span>
+      <span class="stat-pill unchanged">=${stats.modified + stats.unchanged} 未变更</span>
+      <span class="stat-pill total">📊 共 ${stats.added + stats.removed + stats.changed + stats.modified + stats.unchanged} 项</span>
+    </div>
+  </div>
+
+  <!-- ===== Input Data ===== -->
+  <div class="section">
+    <div class="section-title">
+      📝 输入数据
+      <span class="badge">左侧 ${leftRaw.length} 字符</span>
+      <span class="badge">右侧 ${rightRaw.length} 字符</span>
+    </div>
+    <div class="section-body" style="padding:0">
+      <div class="input-grid">
+        <div class="input-pane">
+          <h3>左侧 (基准)</h3>
+          <pre>${escapeHtml(leftSummary)}</pre>
+        </div>
+        <div class="input-pane">
+          <h3>右侧 (新版本)</h3>
+          <pre>${escapeHtml(rightSummary)}</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Diff Tree ===== -->
+  <div class="section">
+    <div class="section-title">
+      ${hasDiffs ? '🔍 差异详情' : '✓ 完全一致'}
+      <span class="badge">${hasDiffs ? stats.added + stats.removed + stats.changed + ' 项差异' : '无差异'}</span>
+    </div>
+    <div class="section-body">
+      <div class="diff-tree">
+        ${hasDiffs ? treeHtml : '<div class="empty-diff"><div class="icon">✓</div><p>两个 JSON 完全一致，没有任何差异</p></div>'}
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Footer ===== -->
+  <div style="text-align:center;padding:16px 0;color:var(--text-dim);font-size:11px">
+    由 JSON Diff Tool v2 生成 · Nous Research
+  </div>
+
+</div>
+</body>
+</html>`;
+}
+
+function renderReportTree(node, showAll, depth) {
+  if (!node) return '';
+  if (!showAll && node.type === 'unchanged' && !node.children?.length) return '';
+  if (!showAll && node.type === 'unchanged' && depth > 1) return '';
+
+  const hasChildren = node.children && node.children.length > 0;
+  const indent = 20 + node.depth * 16;
+  const gutterIcon = getGutter(node.type);
+  const keyHtml = node.key ? `<span class="key">${escapeHtml(node.key)}</span>` : '';
+
+  // Value display
+  let valueHtml = '';
+  if (node.type === 'added') {
+    valueHtml = `<span class="value val-added">${reportSyntaxHighlight(node.newValue)}</span>`;
+  } else if (node.type === 'removed') {
+    valueHtml = `<span class="value val-removed">${reportSyntaxHighlight(node.oldValue)}</span>`;
+  } else if (node.type === 'changed') {
+    if (node.wordDiff) {
+      valueHtml = `<span class="value">${renderReportWordDiff(node.wordDiff)}</span>`;
+    } else {
+      valueHtml = `<span class="value"><span class="val-changed-old">${reportSyntaxHighlight(node.oldValue)}</span><span class="arrow">→</span><span class="val-changed-new">${reportSyntaxHighlight(node.newValue)}</span></span>`;
+    }
+  } else if (node.type === 'unchanged') {
+    valueHtml = `<span class="value val-unchanged">${reportSyntaxHighlight(node.value)}</span>`;
+  } else if (node.type === 'modified') {
+    valueHtml = hasChildren ? `<span class="value" style="color:var(--text-dim)">${node.childCount} 个字段</span>` : '';
+  }
+
+  // Type badge for containers
+  let typeBadge = '';
+  if (hasChildren && node.type !== 'unchanged') {
+    const s = countChanges(node);
+    const parts = [];
+    if (s.added) parts.push(`+${s.added}`);
+    if (s.removed) parts.push(`-${s.removed}`);
+    if (s.changed) parts.push(`~${s.changed}`);
+    if (parts.length) typeBadge = `<span class="type-badge">${parts.join(' ')}</span>`;
+  }
+
+  const rowClass = node.type === 'unchanged' ? '' : ` row-${node.type}`;
+
+  if (hasChildren) {
+    // Filter children for display
+    const filteredChildren = showAll ? node.children : node.children.filter(c =>
+      c.type !== 'unchanged' || (c.children && c.children.some(gc => gc.type !== 'unchanged'))
+    );
+    if (!filteredChildren.length && !showAll) return '';
+
+    const childrenHtml = filteredChildren.map(c => renderReportTree(c, showAll, depth + 1)).join('');
+
+    // Check if all children are leaves (no further nesting) to avoid nested details
+    const allLeaves = filteredChildren.every(c => !(c.children && c.children.length > 0));
+
+    if (allLeaves) {
+      // Simple collapsible container
+      return `<details${depth > 2 ? ' open' : ''}>
+        <summary class="${rowClass}">
+          <span class="toggle-icon">▶</span>
+          <span class="gutter ${node.type}">${gutterIcon}</span>
+          ${keyHtml}
+          <span class="value" style="color:var(--text-dim)">${node.childCount} 个字段</span>
+          ${typeBadge}
+        </summary>
+        ${childrenHtml}
+      </details>`;
+    }
+
+    return `<details${depth > 2 ? ' open' : ''}>
+      <summary class="${rowClass}">
+        <span class="toggle-icon">▶</span>
+        <span class="gutter ${node.type}">${gutterIcon}</span>
+        ${keyHtml}
+        <span class="value" style="color:var(--text-dim)">${node.childCount} 个字段</span>
+        ${typeBadge}
+      </summary>
+      ${childrenHtml}
+    </details>`;
+  }
+
+  // Leaf node
+  return `<div class="leaf-row${rowClass}" style="padding-left:${indent}px">
+    <span class="gutter ${node.type}">${gutterIcon}</span>
+    ${keyHtml}
+    ${valueHtml}
+    ${typeBadge}
+  </div>`;
+}
+
+function renderReportWordDiff(segments) {
+  if (!segments) return '';
+  return segments.map(s => {
+    switch (s.type) {
+      case 'same': return `<span class="word-same">${escapeHtml(s.text)}</span>`;
+      case 'removed': return `<span class="word-removed">${escapeHtml(s.text)}</span>`;
+      case 'added': return `<span class="word-added">${escapeHtml(s.text)}</span>`;
+      default: return escapeHtml(s.text);
+    }
+  }).join('');
+}
+
+function reportSyntaxHighlight(json) {
+  if (typeof json !== 'string') return escapeHtml(String(json));
+  let html = escapeHtml(json);
+  html = html.replace(/"((?:[^"\\]|\\.)*)"/g, '<span class="s-string">$&</span>');
+  html = html.replace(/\b(-?\d+\.?\d*)\b/g, '<span class="s-number">$1</span>');
+  html = html.replace(/\b(true|false)\b/g, '<span class="s-boolean">$1</span>');
+  html = html.replace(/\bnull\b/g, '<span class="s-null">null</span>');
+  html = html.replace(/([{}[\]])/g, '<span class="s-punct">$1</span>');
+  return html;
+}
 
 // ===== Copy All =====
 copyAllBtn.addEventListener('click', () => {

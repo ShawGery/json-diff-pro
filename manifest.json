@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "JSON 智能对比工具 · JSON Diff Pro",
   "short_name": "JSON Diff",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "强大的 JSON 差异对比工具，支持 LCS 智能数组匹配、树形折叠视图、并排对比、字符串级差异高亮。开发者调试、API 对比、配置文件比对必备。",
   "permissions": [
     "storage",
